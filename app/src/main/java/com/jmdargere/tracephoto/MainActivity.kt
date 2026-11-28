@@ -152,6 +152,7 @@ class MainActivity : Activity() {
         // ---- bloc 3 : le reste, replié ----
         val outils = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(0, 0, 0, dp(6)) }
         root.addView(pli(T.t("outils"), outils), lpBloc()); root.addView(outils)
+        outils.addView(petit("📔  Créer mon roadbook (PDF du voyage)", "#AD1457") { roadbook() })
         outils.addView(petit(T.t("b_marque"), "#F9A825") { marquerIci() })
         btnDossier = petit(T.t("b_visio"), "#6A1B9A") { startActivity(Intent(this@MainActivity, ViewerActivity::class.java)) }
         outils.addView(btnDossier)
@@ -563,6 +564,55 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 Trace.evt(this, "mise à jour : " + (e.message ?: e.javaClass.simpleName))
                 runOnUiThread { dlg.dismiss(); Toast.makeText(this, T.t("maj_echec"), Toast.LENGTH_LONG).show(); MiseAJour.navigateur(this) }
+            }
+        }.start()
+    }
+
+    /** Roadbook : un seul bouton. Confirme le voyage trouvé, crée le PDF, puis propose de l'ouvrir ou de le partager (avec le GPX du voyage). */
+    private fun roadbook() {
+        Thread {
+            val v = try { Roadbook.dernierVoyage(this) } catch (_: Exception) { null }
+            runOnUiThread {
+                if (v == null) { Toast.makeText(this, "Rien à mettre dans le roadbook : fais d'abord une trace ou importe des photos.", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+                val txt = "Ton dernier voyage : " + Roadbook.periode(v) + "\n" + v.jours.size + " jour(s), %.0f km, ".format(java.util.Locale.FRANCE, v.km) + v.nbPhotos + " photo(s).\n\nLe roadbook est un PDF : une couverture avec la carte du voyage, puis pour chaque jour la carte, les chiffres, les étapes et les plus belles photos. Il faut internet pour les cartes."
+                android.app.AlertDialog.Builder(this).setTitle("📔 Créer mon roadbook").setMessage(txt)
+                    .setPositiveButton("CRÉER") { _, _ -> fabriquerRoadbook(v) }.setNegativeButton(T.t("annuler"), null).show()
+            }
+        }.start()
+    }
+    private fun fabriquerRoadbook(v: Roadbook.Voyage) {
+        val tv = TextView(this).apply { textSize = 16f; setPadding(dp(20), dp(16), dp(20), dp(8)); text = "Préparation…" }
+        val pb = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        val rt = TextView(this).apply { textSize = 14f; setPadding(dp(20), dp(4), dp(20), dp(8)); setTextColor(Color.parseColor("#1565C0")) }
+        val lay = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, dp(8), dp(8)); addView(tv); addView(pb); addView(rt) }
+        val dlg = android.app.AlertDialog.Builder(this).setTitle("📔 Roadbook").setView(lay).setCancelable(false).show()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val e = Eta()
+        val tic = object : Runnable { override fun run() { val r = e.reste(); rt.text = if (r < 0) "" else T.f("reste", duree(r)); h.postDelayed(this, 500) } }
+        h.post(tic)
+        Thread {
+            val u = try { Roadbook.creer(this, v) { t, pct -> runOnUiThread { tv.text = t; pb.progress = pct; e.maj(pct.toDouble()) } } } catch (x: Exception) { Trace.evt(this, "roadbook : " + x); null }
+            runOnUiThread {
+                h.removeCallbacks(tic); dlg.dismiss(); window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                if (u == null) { Toast.makeText(this, "Le roadbook n'a pas pu être créé.", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+                try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90).startTone(ToneGenerator.TONE_PROP_ACK, 400) } catch (_: Exception) {}
+                android.app.AlertDialog.Builder(this).setTitle("✅ Roadbook prêt")
+                    .setMessage("Il est enregistré dans Documents/TRACE_PHOTO.\n\nTu peux l'ouvrir ou l'envoyer (WhatsApp, mail…), avec ou sans le fichier GPX du voyage.")
+                    .setPositiveButton("📤 ENVOYER") { _, _ -> partagerRoadbook(u, v, false) }
+                    .setNeutralButton("📤 ENVOYER + GPX") { _, _ -> partagerRoadbook(u, v, true) }
+                    .setNegativeButton("📖 OUVRIR") { _, _ -> try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } catch (_: Exception) { Toast.makeText(this, "Aucune appli ne sait ouvrir les PDF sur ce téléphone.", Toast.LENGTH_LONG).show() } }
+                    .show()
+            }
+        }.start()
+    }
+    private fun partagerRoadbook(u: Uri, v: Roadbook.Voyage, avecGpx: Boolean) {
+        Thread {
+            val g = if (avecGpx) try { Trace.exporterGpx(this, null, v.jours.map { it.cle }) } catch (_: Exception) { null } else null
+            runOnUiThread {
+                val i = if (g == null) Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, u)
+                    else Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(u, g))
+                i.putExtra(Intent.EXTRA_SUBJECT, "Roadbook " + Roadbook.periode(v)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                try { startActivity(Intent.createChooser(i, "Envoyer le roadbook")) } catch (_: Exception) {}
             }
         }.start()
     }

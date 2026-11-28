@@ -30,6 +30,14 @@ Au retour, l'appli copie les photos de la carte dans la galerie du téléphone e
 
 <img src="docs/alerte.png" width="260" alt="La notification « Tu as oublié la trace ? »">
 
+**📔 Ton roadbook en un geste** : dans 🧰 Autres outils, touche « Créer mon roadbook ». L'appli fabrique un beau PDF de ton dernier voyage : la carte de tout le voyage, puis pour chaque jour la carte du trajet, les kilomètres, les heures, les étapes et les plus belles photos. Tu peux l'envoyer tout de suite (WhatsApp, mail…), avec le fichier GPX du voyage si tu veux.
+
+<p>
+  <img src="docs/roadbook-couverture.png" width="260" alt="Roadbook : la couverture avec la carte du voyage">
+  <img src="docs/roadbook-jour.png" width="260" alt="Roadbook : la page d'un jour, carte, chiffres et étapes">
+  <img src="docs/roadbook-photos.png" width="260" alt="Roadbook : les plus belles photos du jour">
+</p>
+
 Tout le reste (journal de voyage, carte, export GPX pour Lightroom, sauvegarde…) est rangé dans **🧰 Autres outils**, et les réglages dans **⚙ Réglages**.
 
 Rien n'est jamais supprimé sans ton accord : les JPEG ne sont effacés de la carte que si tu le confirmes avec ton empreinte ou ton code, et les RAW ne sont jamais touchés.

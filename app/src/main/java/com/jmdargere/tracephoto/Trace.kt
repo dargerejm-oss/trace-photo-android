@@ -165,11 +165,12 @@ object Trace {
 
     /** Fichier GPX standard (Lightroom, cartes en ligne…) de la trace d'un jour (yyyy-MM-dd) ou de toutes les traces (jour = null).
      *  Écrit dans Documents/TRACE_PHOTO ; un nouveau segment à chaque coupure de plus de 15 min. */
-    fun exporterGpx(c: Context, jour: String?): android.net.Uri? {
+    fun exporterGpx(c: Context, jour: String?, jours: Collection<String>? = null): android.net.Uri? {
         val jf = SimpleDateFormat("yyyy-MM-dd", Locale.US); val fmt = iso.get()!!
-        val pts = lireTout(c).filter { jour == null || jf.format(Date(it.t)) == jour }
+        val pts = lireTout(c).filter { val k = jf.format(Date(it.t)); if (jours != null) k in jours else (jour == null || k == jour) }
         if (pts.isEmpty()) return null
-        val nom = if (jour != null) "TRACE_$jour" else "TRACE_complete_" + jf.format(Date(pts.first().t)) + "_au_" + jf.format(Date(pts.last().t))
+        val de = jf.format(Date(pts.first().t)); val a = jf.format(Date(pts.last().t))
+        val nom = when { jours != null -> if (de == a) "TRACE_voyage_$de" else "TRACE_voyage_${de}_au_$a"; jour != null -> "TRACE_$jour"; else -> "TRACE_complete_${de}_au_$a" }
         val sb = StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"TRACE PHOTO par JM.DARGERE\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
         sb.append("<metadata><name>").append(esc(nom)).append("</name></metadata>\n<trk><name>").append(esc(nom)).append("</name>\n")
         var prec = -1L; var ouvert = false
