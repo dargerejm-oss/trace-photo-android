@@ -14,7 +14,11 @@ import java.util.Locale
 
 class Wp(val nom: String, val lat: Double, val lon: Double, val t: Long, val desc: String)
 
+/** Photo restée sans position (pour la liste « voir les photos sans position »). */
+class SansPos(val nom: String, val t: Long?, var uri: Uri?)
+
 class Bilan {
+    val sansPosListe = ArrayList<SansPos>()
     val wpts = ArrayList<Wp>()
     val lieux = java.util.TreeMap<String, Int>()
     val aSupprimer = ArrayList<Pair<Uri, Uri>>()   // (original sur la carte, copie vérifiée sur le téléphone)
@@ -151,9 +155,10 @@ class Geoloc(private val c: Context, private val racine: Uri, private val decala
         val b = Bilan(); val faits = Journal.cles(c)
         // passe 1 : heures de prise de vue + positions connues (pour estimer les photos hors trace)
         for (e in Journal.lire(c)) if (e.lat != null && e.lon != null && e.t > 0 && !e.lieu.startsWith("≈")) refs.add(Ref(e.t, e.lat, e.lon))
+        val n2 = fichiers.size * 2   // progression sur les deux passes (lecture puis copie)
         for ((i, f) in fichiers.withIndex()) {
             if (annule) break
-            progres(i + 1, fichiers.size)
+            progres(i + 1, n2)
             val cle = "${f.nom}|${f.taille}|${f.modif}"
             if (faits[cle] != null) continue
             val inf = lireInfo(f); infos[cle] = inf
@@ -163,7 +168,7 @@ class Geoloc(private val c: Context, private val racine: Uri, private val decala
         // passe 2 : import
         for ((i, f) in fichiers.withIndex()) {
             if (annule) break
-            progres(i + 1, fichiers.size)
+            progres(fichiers.size + i + 1, n2)
             val cle = "${f.nom}|${f.taille}|${f.modif}"
             val dejaUri = faits[cle]
             if (dejaUri != null) {
@@ -197,9 +202,10 @@ class Geoloc(private val c: Context, private val racine: Uri, private val decala
             if (best != null) { pos = Pt(t, best.lat, best.lon, null); approx = true }
         }
         if (t == null) b.sansDate++
+        val sp = if (pos == null) SansPos(f.nom, t, null).also { b.sansPos++; b.sansPosListe.add(it) } else null
         if (pos == null && !sansPosition) return
         val lieu = if (pos != null && lieuxOk) Lieux.chercher(c, pos.lat, pos.lon) else null
-        if (pos != null) { b.avecPos++; if (approx) b.estimees++; if (lieu != null) b.lieux[lieu.texte()] = (b.lieux[lieu.texte()] ?: 0) + 1 } else b.sansPos++
+        if (pos != null) { b.avecPos++; if (approx) b.estimees++; if (lieu != null) b.lieux[lieu.texte()] = (b.lieux[lieu.texte()] ?: 0) + 1 }
 
         var nouvelleBase = base
         if (renommer && t != null) {
@@ -233,6 +239,7 @@ class Geoloc(private val c: Context, private val racine: Uri, private val decala
             val ok = try { cr.openFileDescriptor(dest, "r")!!.use { p -> val x = ExifInterface(p.fileDescriptor); p.statSize > 1000 && (pos == null || x.latLong != null) } } catch (_: Exception) { false }
             if (pos != null) { if (ok) b.verifiees++ else b.erreurs++ }
             if (ok) b.aSupprimer.add(uri to dest)
+            sp?.uri = dest
             Journal.ajouter(c, cle, Entree(dest.toString(), "$nouvelleBase.$e", pos?.lat, pos?.lon, desc, t ?: 0, true))
         }
         b.importees++

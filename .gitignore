@@ -1,1 +1,8 @@
 __pycache__/
+local.properties
+.gradle/
+build/
+app/build/
+*.keystore
+*.jks
+.kotlin/

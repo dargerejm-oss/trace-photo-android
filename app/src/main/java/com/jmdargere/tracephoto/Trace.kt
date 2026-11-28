@@ -91,9 +91,9 @@ object Trace {
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;")
 
     /** GPX de visualisation : la trace + un repère par photo géolocalisée. Retourne son Uri (Documents/TRACE_PHOTO). */
-    private fun ecrireGpx(c: Context, contenu: String, prefixe: String = "photos_"): android.net.Uri? {
+    private fun ecrireGpx(c: Context, contenu: String, prefixe: String = "photos_", fixe: Boolean = false): android.net.Uri? {
         if (Build.VERSION.SDK_INT < 29) return null
-        val n = prefixe + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".gpx"
+        val n = if (fixe) "$prefixe.gpx" else prefixe + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".gpx"
         return try {
             // supprime les anciennes cartes photos_*.gpx (copies jetables) pour ne garder que la nouvelle
             try { c.contentResolver.delete(MediaStore.Files.getContentUri("external"), "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?", arrayOf(prefixe + "%.gpx", "Documents/TRACE_PHOTO/")) } catch (_: Exception) {}
@@ -147,6 +147,47 @@ object Trace {
         }
         sb.append("</gpx>\n")
         return ecrireGpx(c, sb.toString(), prefixe)
+    }
+
+    /** Jours (yyyy-MM-dd, du plus récent au plus ancien) avec leur nombre de points. */
+    fun jours(c: Context): List<Pair<String, Int>> {
+        val jf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        return lireTout(c).groupingBy { jf.format(Date(it.t)) }.eachCount().toSortedMap(compareByDescending { it }).map { it.key to it.value }
+    }
+
+    /** Distance parcourue (km) le long des points, sans compter les trous de plus de 15 min. */
+    fun km(p: List<Pt>): Double {
+        var s = 0.0
+        for (i in 1 until p.size) { if (p[i].t - p[i - 1].t > 900_000) continue
+            val r = FloatArray(1); android.location.Location.distanceBetween(p[i - 1].lat, p[i - 1].lon, p[i].lat, p[i].lon, r); s += r[0] }
+        return s / 1000.0
+    }
+
+    /** Fichier GPX standard (Lightroom, cartes en ligne…) de la trace d'un jour (yyyy-MM-dd) ou de toutes les traces (jour = null).
+     *  Écrit dans Documents/TRACE_PHOTO ; un nouveau segment à chaque coupure de plus de 15 min. */
+    fun exporterGpx(c: Context, jour: String?): android.net.Uri? {
+        val jf = SimpleDateFormat("yyyy-MM-dd", Locale.US); val fmt = iso.get()!!
+        val pts = lireTout(c).filter { jour == null || jf.format(Date(it.t)) == jour }
+        if (pts.isEmpty()) return null
+        val nom = if (jour != null) "TRACE_$jour" else "TRACE_complete_" + jf.format(Date(pts.first().t)) + "_au_" + jf.format(Date(pts.last().t))
+        val sb = StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"TRACE PHOTO par JM.DARGERE\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
+        sb.append("<metadata><name>").append(esc(nom)).append("</name></metadata>\n<trk><name>").append(esc(nom)).append("</name>\n")
+        var prec = -1L; var ouvert = false
+        for (p in pts) {
+            if (!ouvert || p.t - prec > 900_000) { if (ouvert) sb.append("</trkseg>\n"); sb.append("<trkseg>\n"); ouvert = true }
+            val e = if (p.ele != null) "<ele>%.1f</ele>".format(Locale.US, p.ele) else ""
+            sb.append("<trkpt lat=\"%.6f\" lon=\"%.6f\">%s<time>%s</time></trkpt>\n".format(Locale.US, p.lat, p.lon, e, fmt.format(Date(p.t))))
+            prec = p.t
+        }
+        if (ouvert) sb.append("</trkseg>\n")
+        sb.append("</trk>\n</gpx>\n")
+        return ecrireGpx(c, sb.toString(), nom, fixe = true)
+    }
+
+    /** Points d'un seul fichier de trace. */
+    fun lireFichier(f: File): List<Pt> {
+        val fmt = iso.get()!!
+        return try { rx.findAll(f.readText()).mapNotNull { m -> fmt.parse(m.groupValues[4])?.time?.let { Pt(it, m.groupValues[1].toDouble(), m.groupValues[2].toDouble(), m.groupValues[3].toDoubleOrNull()) } }.toList() } catch (_: Exception) { emptyList() }
     }
 
     fun lireTout(c: Context): List<Pt> {

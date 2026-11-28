@@ -115,6 +115,7 @@ class TraceService : Service() {
         Trace.evt(this, "arrêt (${points} points)"); hd.removeCallbacks(veille)
         try { lm?.removeUpdates(ecoute) } catch (_: Exception) {}
         fichier?.let { Trace.fermer(it); Trace.exporter(this, it) }
+        val app = applicationContext; Thread { Sauvegarde.faire(app) }.start()
         try { wl?.let { if (it.isHeld) it.release() } } catch (_: Exception) {}
         getSharedPreferences("trace", MODE_PRIVATE).edit().putBoolean("actif", false).apply()
         actif = false

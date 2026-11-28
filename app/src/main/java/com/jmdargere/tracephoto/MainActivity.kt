@@ -43,7 +43,8 @@ class MainActivity : Activity() {
     private lateinit var cbProg: CheckBox
     private lateinit var etPd: EditText
     private lateinit var etPf: EditText
-    private lateinit var sablier: android.webkit.WebView
+    private lateinit var sablier: android.widget.FrameLayout
+    private var sablierWeb: android.webkit.WebView? = null
     private lateinit var cbEco: CheckBox
     private lateinit var cbLisse: CheckBox
     private lateinit var cbTel: CheckBox
@@ -76,6 +77,27 @@ class MainActivity : Activity() {
     }
     private fun txt(t: String, sz: Float = 15f, c: Int = Color.parseColor("#263238")) = TextView(this).apply { text = t; textSize = sz; setTextColor(c) }
 
+    private lateinit var majBandeau: TextView
+    private lateinit var avert: TextView
+    private lateinit var restoBtn: Button
+    private lateinit var resteTxt: TextView
+    private lateinit var btnSansPos: Button
+    private lateinit var cbOubli: CheckBox
+    private var eta: Eta? = null
+    private var sansSauve = false
+    private val RC_RESTO = 8
+    private var kmCache = 0.0; private var kmQuand = 0L
+
+    private fun carteBloc() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = fond(Color.WHITE, 22); setPadding(dp(14), dp(14), dp(14), dp(14)) }
+    private fun lpBloc() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) }
+    private fun petit(t: String, c: String, a: () -> Unit) = Button(this).apply { text = t; isAllCaps = false; textSize = 16f; setTextColor(Color.WHITE); gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        setPadding(dp(16), dp(10), dp(12), dp(10)); minHeight = dp(56); background = fond(Color.parseColor(c), 14); setOnClickListener { a() }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) } }
+    /** Titre repliable : touche pour ouvrir / fermer la boîte. */
+    private fun pli(titre: String, box: LinearLayout): TextView = txt("▸  $titre", 19f, Color.parseColor("#1565C0")).apply {
+        typeface = Typeface.DEFAULT_BOLD; setPadding(dp(16), dp(16), dp(16), dp(16)); background = fond(Color.WHITE, 18)
+        setOnClickListener { val ouvert = box.visibility != View.VISIBLE; box.visibility = if (ouvert) View.VISIBLE else View.GONE; text = (if (ouvert) "▾  " else "▸  ") + titre } }
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         val prev = Thread.getDefaultUncaughtExceptionHandler()
@@ -85,81 +107,147 @@ class MainActivity : Activity() {
         sv.addView(root); setContentView(sv)
 
         root.addView(txt("📍 TRACE PHOTO", 28f, Color.parseColor("#C62828")).apply { typeface = Typeface.DEFAULT_BOLD })
-        root.addView(txt(T.t("versiontxt"), 14f, Color.parseColor("#455A64")))
-        root.addView(txt("Instagram @jean_michel_dargere", 13f, Color.parseColor("#455A64")))
-        root.addView(txt("📞 Tél +33 6 13 37 10 42 · ✉ dargerejm@gmail.com", 12f, Color.parseColor("#455A64")))
-        root.addView(txt(T.t("sub"), 15f).apply { setPadding(0, dp(8), 0, dp(4)) })
+        root.addView(txt(T.t("sub"), 15f, Color.parseColor("#455A64")))
 
-        etat = txt("", 15f).apply { setPadding(dp(14), dp(10), dp(14), dp(10)); background = fond(Color.WHITE) }
-        root.addView(etat, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        btnTrace = gros(T.t("go"), Color.parseColor("#2E7D32")).also { it.setOnClickListener { basculeTrace() } }
-        root.addView(btnTrace)
+        // bandeau de mise à jour (caché tant qu'il n'y a rien de nouveau)
+        majBandeau = txt("", 17f, Color.WHITE).apply { typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = fond(Color.parseColor("#EF6C00")); visibility = View.GONE; setOnClickListener { installerMaj() } }
+        root.addView(majBandeau, lpBloc())
+        restoBtn = petit(T.t("resto_accueil"), "#6A1B9A") { restaurer() }.apply { visibility = View.GONE; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) }; setPadding(dp(16), dp(14), dp(12), dp(14)) }
+        root.addView(restoBtn)
 
-        root.addView(Button(this).apply { text = T.t("b_marque"); isAllCaps = false; textSize = 16f; setTextColor(Color.WHITE); background = fond(Color.parseColor("#F9A825")); setOnClickListener { marquerIci() } }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
-        root.addView(Button(this).apply { text = T.t("b_histo"); isAllCaps = false; setOnClickListener { montrerHisto() } })
-        root.addView(Button(this).apply { text = "🧹 Remise à zéro (choisir ce qu'on efface)"; isAllCaps = false; setOnClickListener { remiseAZero() } })
-        carte = txt("", 14f).apply { setPadding(dp(4), dp(18), dp(4), dp(0)) }
-        root.addView(carte)
-        btnGeo = gros(T.t("geo"), Color.parseColor("#1565C0")).also { it.setOnClickListener { lancer(false) } }
-        root.addView(btnGeo)
-        root.addView(Button(this).apply { text = T.t("autre"); isAllCaps = false; setOnClickListener { lancer(true) } })
+        // ---- bloc 1 : la trace ----
+        val b1 = carteBloc(); root.addView(b1, lpBloc())
+        etat = txt("", 16f).apply { setPadding(dp(4), 0, dp(4), dp(4)) }
+        b1.addView(etat)
+        btnTrace = gros(T.t("go"), Color.parseColor("#2E7D32")).also { it.textSize = 27f; it.layoutParams = LinearLayout.LayoutParams(-1, dp(150)).apply { topMargin = dp(10) }; it.setOnClickListener { basculeTrace() } }
+        b1.addView(btnTrace)
+        avert = txt("", 14f, Color.parseColor("#E65100")).apply { setPadding(dp(12), dp(10), dp(12), dp(10)); background = fond(Color.parseColor("#FFF3E0"), 12); visibility = View.GONE }
+        b1.addView(avert, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
 
+        // ---- bloc 2 : importer les photos ----
+        val b2 = carteBloc(); root.addView(b2, lpBloc())
+        carte = txt("", 14f).apply { setPadding(dp(4), 0, dp(4), 0) }
+        b2.addView(carte)
+        btnGeo = gros(T.t("geo"), Color.parseColor("#1565C0")).also { it.textSize = 21f; it.layoutParams = LinearLayout.LayoutParams(-1, dp(100)).apply { topMargin = dp(10) }; it.setOnClickListener { lancer(false) } }
+        b2.addView(btnGeo)
         barre = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { visibility = View.GONE; max = 100 }
-        root.addView(barre, LinearLayout.LayoutParams(-1, dp(26)).apply { topMargin = dp(10) })
-        sablier = android.webkit.WebView(this).apply { visibility = View.GONE; setBackgroundColor(0); settings.javaScriptEnabled = true; loadUrl("file:///android_asset/hourglass.html") }
-        root.addView(sablier, LinearLayout.LayoutParams(-1, dp(250)))
+        b2.addView(barre, LinearLayout.LayoutParams(-1, dp(26)).apply { topMargin = dp(10) })
+        resteTxt = txt("", 17f, Color.parseColor("#1565C0")).apply { typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; visibility = View.GONE }
+        b2.addView(resteTxt)
+        sablier = android.widget.FrameLayout(this).apply { visibility = View.GONE }  // le sablier animé est chargé au premier import (ouverture plus rapide)
+        b2.addView(sablier, LinearLayout.LayoutParams(-1, dp(250)))
         btnStop = Button(this).apply { text = T.t("stop_trt"); setTextColor(Color.WHITE); background = fond(Color.parseColor("#B71C1C")); visibility = View.GONE
             setOnClickListener { travail?.annule = true } }
-        root.addView(btnStop, LinearLayout.LayoutParams(-1, dp(56)))
+        b2.addView(btnStop, LinearLayout.LayoutParams(-1, dp(56)))
         banniere = txt("", 26f, Color.WHITE).apply { gravity = Gravity.CENTER; typeface = Typeface.DEFAULT_BOLD; visibility = View.GONE; setPadding(0, dp(18), 0, dp(18)) }
-        root.addView(banniere, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        bilanTxt = txt("", 16f).apply { setPadding(dp(14), dp(10), dp(14), dp(10)); background = fond(Color.WHITE); visibility = View.GONE }
-        root.addView(bilanTxt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        b2.addView(banniere, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        bilanTxt = txt("", 16f).apply { setPadding(dp(14), dp(10), dp(14), dp(10)); background = fond(Color.parseColor("#F5F7F8")); visibility = View.GONE }
+        b2.addView(bilanTxt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        btnSansPos = petit("", "#EF6C00") { voirSansPos() }.apply { visibility = View.GONE }
+        b2.addView(btnSansPos)
+        btnCarteVue = petit(T.t("b_carte"), "#00838F") { ouvrirCarte() }.apply { visibility = View.GONE }
+        b2.addView(btnCarteVue)
 
-        btnDossier = gros(T.t("b_visio"), Color.parseColor("#6A1B9A")).apply { setOnClickListener { startActivity(Intent(this@MainActivity, ViewerActivity::class.java)) } }
-        root.addView(btnDossier)
-        btnCarteVue = gros(T.t("b_carte"), Color.parseColor("#00838F")).apply { visibility = View.GONE; setOnClickListener { ouvrirCarte() } }
-        root.addView(btnCarteVue)
-        root.addView(gros(T.t("b_nettoie"), Color.parseColor("#B71C1C")).apply { setOnClickListener { nettoyerCarte() } })
-        root.addView(gros(T.t("b_journal"), Color.parseColor("#EF6C00")).apply { setOnClickListener { startActivity(Intent(this@MainActivity, JournalActivity::class.java)) } })
-        root.addView(txt(T.t("reglages"), 18f, Color.parseColor("#1565C0")).apply { typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(26), 0, dp(4)) })
-        root.addView(txt(T.t("fuseau"), 13f))
+        // ---- bloc 3 : le reste, replié ----
+        val outils = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(0, 0, 0, dp(6)) }
+        root.addView(pli(T.t("outils"), outils), lpBloc()); root.addView(outils)
+        outils.addView(petit(T.t("b_marque"), "#F9A825") { marquerIci() })
+        btnDossier = petit(T.t("b_visio"), "#6A1B9A") { startActivity(Intent(this@MainActivity, ViewerActivity::class.java)) }
+        outils.addView(btnDossier)
+        outils.addView(petit(T.t("b_journal"), "#EF6C00") { startActivity(Intent(this@MainActivity, JournalActivity::class.java)) })
+        outils.addView(petit(T.t("b_gpx"), "#00838F") { exporterGpx() })
+        outils.addView(petit(T.t("autre"), "#1565C0") { lancer(true) })
+        outils.addView(petit(T.t("b_nettoie"), "#B71C1C") { nettoyerCarte() })
+        outils.addView(petit(T.t("b_sauv"), "#455A64") { sauvegarderMaintenant() })
+        outils.addView(petit(T.t("b_resto"), "#455A64") { restaurer() })
+        outils.addView(petit(T.t("b_histo"), "#455A64") { montrerHisto() })
+        outils.addView(petit("🧹 Remise à zéro (choisir ce qu'on efface)", "#455A64") { remiseAZero() })
+
+        val reg = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; background = fond(Color.WHITE, 18); setPadding(dp(14), dp(8), dp(14), dp(14)) }
+        root.addView(pli(T.t("reglages_t"), reg), lpBloc()); root.addView(reg, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        fun titreR(t: String) = txt(t, 16f, Color.parseColor("#1565C0")).apply { typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(16), 0, dp(2)) }
+        reg.addView(titreR("🕐 Heure de l'appareil photo"))
+        reg.addView(txt(T.t("fuseau"), 13f))
         etFuseau = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL; setText(sp.getString("fuseau", "")) }
-        root.addView(etFuseau)
-        root.addView(txt(T.t("decal"), 13f))
+        reg.addView(etFuseau)
+        reg.addView(txt(T.t("decal"), 13f))
         etDecal = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED; setText(sp.getString("decal", "")) }
-        root.addView(etDecal)
-        root.addView(Button(this).apply { text = T.t("calib"); isAllCaps = false; setOnClickListener { calibrer() } })
-        cbSup = CheckBox(this).apply { text = T.t("o_sup"); isChecked = sp.getBoolean("sup", true) }; root.addView(cbSup)
-        cbSans = CheckBox(this).apply { text = T.t("o_sans"); isChecked = sp.getBoolean("sans", true) }; root.addView(cbSans)
-        cbLieu = CheckBox(this).apply { text = T.t("o_lieu"); isChecked = sp.getBoolean("lieu", true) }; root.addView(cbLieu)
-        cbRen = CheckBox(this).apply { text = T.t("o_ren"); isChecked = sp.getBoolean("ren", true) }; root.addView(cbRen)
-        cbCoord = CheckBox(this).apply { text = T.t("o_coord"); isChecked = sp.getBoolean("coord", true) }; root.addView(cbCoord)
-        cbVois = CheckBox(this).apply { text = T.t("o_vois"); isChecked = sp.getBoolean("vois", true) }; root.addView(cbVois)
-        cbEco = CheckBox(this).apply { text = T.t("o_eco"); isChecked = sp.getBoolean("eco", true) }; root.addView(cbEco)
-        cbLisse = CheckBox(this).apply { text = "〰 Lisser la trace (ignorer le bruit et les sauts du GPS)"; isChecked = sp.getBoolean("lisse", true) }; root.addView(cbLisse)
+        reg.addView(etDecal)
+        reg.addView(Button(this).apply { text = T.t("calib"); isAllCaps = false; setOnClickListener { calibrer() } })
+        reg.addView(titreR("📷 Import des photos"))
+        reg.addView(txt(T.t("album"), 13f))
+        etAlbum = EditText(this).apply { setText(sp.getString("album", "Fuji X4")); setSingleLine() }; reg.addView(etAlbum)
+        cbParApp = CheckBox(this).apply { text = T.t("o_parapp"); isChecked = sp.getBoolean("parapp", false) }; reg.addView(cbParApp)
+        cbSans = CheckBox(this).apply { text = T.t("o_sans"); isChecked = sp.getBoolean("sans", true) }; reg.addView(cbSans)
+        cbVois = CheckBox(this).apply { text = T.t("o_vois"); isChecked = sp.getBoolean("vois", true) }; reg.addView(cbVois)
+        cbLieu = CheckBox(this).apply { text = T.t("o_lieu"); isChecked = sp.getBoolean("lieu", true) }; reg.addView(cbLieu)
+        cbRen = CheckBox(this).apply { text = T.t("o_ren"); isChecked = sp.getBoolean("ren", true) }; reg.addView(cbRen)
+        cbCoord = CheckBox(this).apply { text = T.t("o_coord"); isChecked = sp.getBoolean("coord", true) }; reg.addView(cbCoord)
+        cbSup = CheckBox(this).apply { text = T.t("o_sup"); isChecked = sp.getBoolean("sup", true) }; reg.addView(cbSup)
+        cbAuto = CheckBox(this).apply { text = T.t("o_auto"); isChecked = sp.getBoolean("auto", false) }; reg.addView(cbAuto)
         cbTel = CheckBox(this).apply { text = "📱 Ajouter aussi les photos prises avec la caméra du téléphone (pas les captures d'écran ni les téléchargements)"; isChecked = sp.getBoolean("tel", false) && Telephone.ok(this@MainActivity)
             setOnCheckedChangeListener { _, v -> sp.edit().putBoolean("tel", v).apply(); if (v) { if (Telephone.ok(this@MainActivity)) syncTel(true) else requestPermissions(Telephone.permissions(), RC_TEL) } } }
-        root.addView(cbTel)
-        cbParApp = CheckBox(this).apply { text = T.t("o_parapp"); isChecked = sp.getBoolean("parapp", false) }; root.addView(cbParApp)
-        root.addView(txt(T.t("album"), 13f))
-        etAlbum = EditText(this).apply { setText(sp.getString("album", "Fuji X4")); setSingleLine() }; root.addView(etAlbum)
+        reg.addView(cbTel)
+        reg.addView(titreR("🥾 Trace"))
+        cbEco = CheckBox(this).apply { text = T.t("o_eco"); isChecked = sp.getBoolean("eco", true) }; reg.addView(cbEco)
+        cbLisse = CheckBox(this).apply { text = "〰 Lisser la trace (ignorer le bruit et les sauts du GPS)"; isChecked = sp.getBoolean("lisse", true) }; reg.addView(cbLisse)
+        cbOubli = CheckBox(this).apply { text = T.t("o_oubli"); isChecked = sp.getBoolean("oubli", true)
+            setOnCheckedChangeListener { _, on -> sp.edit().putBoolean("oubli", on).apply(); Oubli.armer(this@MainActivity); if (on && !Oubli.toujoursAutorise(this@MainActivity)) demanderToujours(true) } }; reg.addView(cbOubli)
         cbRappel = CheckBox(this).apply { text = T.t("o_rappel"); isChecked = sp.getBoolean("rappel", false)
-            setOnCheckedChangeListener { _, on -> sp.edit().putBoolean("rappel", on).apply(); Rappel.armer(this@MainActivity, on) } }; root.addView(cbRappel)
+            setOnCheckedChangeListener { _, on -> sp.edit().putBoolean("rappel", on).apply(); Rappel.armer(this@MainActivity, on) } }; reg.addView(cbRappel)
         cbProg = CheckBox(this).apply { text = T.t("o_prog"); isChecked = sp.getBoolean("prog", false)
-            setOnCheckedChangeListener { _, on -> sp.edit().putBoolean("prog", on).apply(); if (on) { demanderToujours(); if (Programme.dedans(this@MainActivity) && !TraceService.actif) basculeTrace() }; Programme.armer(this@MainActivity) } }; root.addView(cbProg)
+            setOnCheckedChangeListener { _, on -> sp.edit().putBoolean("prog", on).apply(); if (on) { demanderToujours(); if (Programme.dedans(this@MainActivity) && !TraceService.actif) basculeTrace() }; Programme.armer(this@MainActivity) } }; reg.addView(cbProg)
         val lp = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         etPd = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER; setText(sp.getInt("prog_d", 8).toString()); setSingleLine(); gravity = Gravity.CENTER }
         etPf = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER; setText(sp.getInt("prog_f", 20).toString()); setSingleLine(); gravity = Gravity.CENTER }
         lp.addView(txt(T.t("prog_de"), 14f)); lp.addView(etPd, LinearLayout.LayoutParams(dp(70), -2)); lp.addView(txt(T.t("prog_a"), 14f)); lp.addView(etPf, LinearLayout.LayoutParams(dp(70), -2)); lp.addView(txt(" h", 14f))
-        root.addView(lp)
-        root.addView(Button(this).apply { text = T.t("b_toujours"); isAllCaps = false; setOnClickListener { demanderToujours(true) } })
-        cbAuto = CheckBox(this).apply { text = T.t("o_auto"); isChecked = sp.getBoolean("auto", false) }; root.addView(cbAuto)
-        root.addView(Button(this).apply { text = T.t("batt"); isAllCaps = false
-            setOnClickListener { try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) {} } })
+        reg.addView(lp)
+        reg.addView(titreR("🔧 Si la trace s'arrête toute seule"))
+        reg.addView(Button(this).apply { text = T.t("b_toujours"); isAllCaps = false; setOnClickListener { demanderToujours(true) } })
+        reg.addView(Button(this).apply { text = T.t("batt"); isAllCaps = false; setOnClickListener { reglerBatterie() } })
+        reg.addView(txt(T.t("garde2"), 12f, Color.parseColor("#546E7A")).apply { setPadding(0, dp(12), 0, 0) })
+
+        val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" }
+        root.addView(txt("Version $version · " + T.t("versiontxt") + "\nInstagram @jean_michel_dargere\n📞 +33 6 13 37 10 42 · ✉ dargerejm@gmail.com\n" + T.t("credit"), 12f, Color.parseColor("#546E7A")).apply { setPadding(dp(4), dp(18), 0, 0) })
+        Oubli.armer(this)
         onNewIntent(intent)
-        root.addView(txt(T.t("garde2") + "\n" + T.t("credit"), 12f, Color.parseColor("#546E7A")).apply { setPadding(0, dp(12), 0, 0) })
     }
+
+    /** Temps restant « intelligent » : suit la vitesse récente, continue de baisser entre deux mises à jour, lissé et arrondi. */
+    private class Eta {
+        val debut = System.currentTimeMillis()
+        private val mes = ArrayDeque<Pair<Long, Double>>()
+        private var lisse = -1.0
+        fun maj(pct: Double) {
+            val t = System.currentTimeMillis()
+            if (mes.isNotEmpty() && pct < mes.last().second) { mes.clear(); lisse = -1.0 }
+            mes.addLast(t to pct)
+            while (mes.size > 2 && t - mes.first().first > 30_000) mes.removeFirst()
+        }
+        /** Millisecondes restantes (arrondies), ou -1 si pas encore assez d'informations. */
+        fun reste(): Long {
+            val now = System.currentTimeMillis()
+            val (tDer, pDer) = mes.lastOrNull() ?: return -1
+            if (now - debut < 4000 || pDer < 2 || pDer >= 100) { lisse = -1.0; return -1 }
+            val global = pDer / (tDer - debut).coerceAtLeast(1)
+            val (t0, p0) = mes.first()
+            val recent = if (tDer - t0 >= 3000 && pDer > p0) (pDer - p0) / (tDer - t0) else global
+            val v = 0.65 * recent + 0.35 * global
+            if (v <= 0) return -1
+            val brut = ((100 - pDer) / v - (now - tDer)).coerceAtLeast(0.0)
+            lisse = if (lisse < 0) brut else (lisse - 500).coerceAtLeast(0.0) * 0.85 + brut * 0.15
+            val r = lisse.toLong()
+            return if (r < 120_000) ((r + 9_999) / 10_000) * 10_000 else ((r + 30_000) / 60_000) * 60_000
+        }
+    }
+    private fun duree(ms: Long): String { val s = ms / 1000
+        return when { s < 60 -> "$s s"; s < 3600 -> "${s / 60} min"; else -> "%d h %02d".format(s / 3600, (s % 3600) / 60) } }
+    private val tickEta = object : Runnable { override fun run() {
+        val e = eta ?: return
+        val r = e.reste()
+        resteTxt.text = if (r < 0) T.t("reste_calc") else T.f("reste", duree(r))
+        h.postDelayed(this, 500) } }
 
 
     private var calibDlg: android.app.AlertDialog? = null
@@ -247,7 +335,11 @@ class MainActivity : Activity() {
             .setNegativeButton("Annuler", null).show()
     }
 
-    private fun hg(i: Int, n: Int) { val pct = if (n > 0) i * 100.0 / n else 0.0; sablier.evaluateJavascript("setP(%.1f,true)".format(java.util.Locale.US, pct), null) }
+    private fun montrerSablier() {
+        if (sablierWeb == null) sablierWeb = android.webkit.WebView(this).apply { setBackgroundColor(0); settings.javaScriptEnabled = true; loadUrl("file:///android_asset/hourglass.html") }.also { sablier.addView(it, android.widget.FrameLayout.LayoutParams(-1, -1)) }
+        sablier.visibility = View.VISIBLE
+    }
+    private fun hg(i: Int, n: Int) { val pct = if (n > 0) i * 100.0 / n else 0.0; sablierWeb?.evaluateJavascript("setP(%.1f,true)".format(java.util.Locale.US, pct), null) }
 
     private var autoFait = false
     private fun montrerCrash() {
@@ -258,27 +350,44 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume(); tick(); montrerCrash(); syncTel(false)
+        if (enCours && eta != null) { h.removeCallbacks(tickEta); h.post(tickEta) }
+        Sauvegarde.siBesoin(this)
+        Thread { val v = MiseAJour.verifier(this)
+            runOnUiThread { if (v != null) { majBandeau.text = T.f("maj_bandeau", v); majBandeau.visibility = View.VISIBLE } else majBandeau.visibility = View.GONE } }.start()
         if (!autoFait && sp.getBoolean("auto", false) && !enCours && carteDetectee() != null && sp.getString("arbre", null) != null) { autoFait = true; lancer(false) }
     }
-    override fun onPause() { super.onPause(); h.removeCallbacksAndMessages(null); sauveReglages() }
+    override fun onPause() { super.onPause(); h.removeCallbacks(tickR); h.removeCallbacks(tickEta); if (!sansSauve) sauveReglages() }
 
     private fun sauveReglages() { sp.edit().putString("fuseau", etFuseau.text.toString()).putString("decal", etDecal.text.toString()).putBoolean("sans", cbSans.isChecked).putBoolean("sup", cbSup.isChecked).putBoolean("lieu", cbLieu.isChecked).putBoolean("ren", cbRen.isChecked).putBoolean("auto", cbAuto.isChecked).putBoolean("coord", cbCoord.isChecked).putBoolean("vois", cbVois.isChecked).putBoolean("eco", cbEco.isChecked).putBoolean("lisse", cbLisse.isChecked).putBoolean("tel", cbTel.isChecked).putBoolean("parapp", cbParApp.isChecked).putString("album", etAlbum.text.toString().trim()).putInt("prog_d", (etPd.text.toString().toIntOrNull() ?: 8).coerceIn(0, 23)).putInt("prog_f", (etPf.text.toString().toIntOrNull() ?: 20).coerceIn(0, 23)).apply(); Programme.armer(this) }
 
+    private val tickR = Runnable { tick() }
     private fun tick() {
         val on = TraceService.actif
         btnTrace.text = T.t(if (on) "stop" else "go")
         btnTrace.background = fond(Color.parseColor(if (on) "#C62828" else "#2E7D32"))
         if (on) {
             val d = if (TraceService.dernierFix == 0L) T.t("fix_attente") else ago((System.currentTimeMillis() - TraceService.dernierFix) / 1000)
-            etat.text = T.f("etat_on", TraceService.points, d)
+            if (System.currentTimeMillis() - kmQuand > 30_000) { kmQuand = System.currentTimeMillis()
+                kmCache = try { sp.getString("fichier", null)?.let { f -> Trace.km(Trace.lireFichier(java.io.File(f))) } ?: 0.0 } catch (_: Exception) { 0.0 } }
+            etat.text = (if (TraceService.dernierFix == 0L) T.f("etat_attente", TraceService.points) else T.f("etat_on", TraceService.points, d)) + T.f("km_trace", kmCache)
         } else {
             val fs = Trace.dir(this).listFiles { x -> x.name.endsWith(".gpx") } ?: emptyArray()
             etat.text = T.f("etat_off", fs.size, fs.sumOf { Trace.lireFichierCompte(it) })
+            restoBtn.visibility = if (fs.isEmpty() && !java.io.File(filesDir, "importes.tsv").exists()) View.VISIBLE else View.GONE
+        }
+        val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        when {
+            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED && !Oubli.toujoursAutorise(this) -> {
+                avert.text = T.t("avert_toujours"); avert.setOnClickListener { demanderToujours(true) }; avert.visibility = View.VISIBLE }
+            !pm.isIgnoringBatteryOptimizations(packageName) && (on || fs0(this)) -> {
+                avert.text = T.t("avert_batt"); avert.setOnClickListener { reglerBatterie() }; avert.visibility = View.VISIBLE }
+            else -> avert.visibility = View.GONE
         }
         val v = carteDetectee()
         carte.text = when { enCours -> carte.text; sp.getString("arbre", null) != null -> T.f("carte_ok", sp.getString("nomarbre", "") ?: "") ; v != null -> T.f("carte_ok", v.getDescription(this)); else -> T.t("carte_non") }
-        h.postDelayed({ tick() }, 3000)
+        h.removeCallbacks(tickR); h.postDelayed(tickR, 3000)
     }
+    private fun fs0(c: Context) = (Trace.dir(c).listFiles { x -> x.name.endsWith(".gpx") }?.size ?: 0) > 0
     private fun ago(s: Long) = if (s < 90) T.f("sec", s) else T.f("min", s / 60)
 
     private fun carteDetectee(): android.os.storage.StorageVolume? {
@@ -290,7 +399,7 @@ class MainActivity : Activity() {
     override fun onNewIntent(i: Intent?) {
         super.onNewIntent(i)
         if (i?.action == "com.jmdargere.tracephoto.MARQUER") { i.action = null; h.postDelayed({ marquerIci() }, 400) }
-        if (i?.action == "com.jmdargere.tracephoto.DEMARRER") { i.action = null; if (!TraceService.actif) h.postDelayed({ basculeTrace() }, 400) }
+        if (i?.action == "com.jmdargere.tracephoto.DEMARRER") { i.action = null; Oubli.effacerNotif(this); if (!TraceService.actif) h.postDelayed({ basculeTrace() }, 400) }
     }
     private fun basculeTrace() {
         if (TraceService.actif) { startService(Intent(this, TraceService::class.java).setAction("STOP")); h.postDelayed({ tick() }, 800); return }
@@ -300,9 +409,20 @@ class MainActivity : Activity() {
         if (need.isNotEmpty()) { Toast.makeText(this, T.t("perm"), Toast.LENGTH_LONG).show(); requestPermissions(need.toTypedArray(), RC_LOC); return }
         demarre()
     }
-    private fun demarre() { startForegroundService(Intent(this, TraceService::class.java)); h.postDelayed({ tick() }, 800) }
+    private fun demarre() {
+        val lm = getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+        if (!lm.isLocationEnabled) {
+            android.app.AlertDialog.Builder(this).setTitle("📍").setMessage(T.t("gps_off"))
+                .setPositiveButton(T.t("gps_off_b")) { _, _ -> try { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) } catch (_: Exception) {} }
+                .setNegativeButton(T.t("annuler"), null).show()
+            return
+        }
+        Oubli.effacerNotif(this)
+        startForegroundService(Intent(this, TraceService::class.java)); h.postDelayed({ tick() }, 800)
+    }
     override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) {
         if (rc == RC_LOC && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) demarre()
+        if (rc == 9) { recreate(); return }
         if (rc == RC_TEL) { if (Telephone.ok(this)) syncTel(true) else { cbTel.isChecked = false; sp.edit().putBoolean("tel", false).apply(); Toast.makeText(this, "Autorisations refusées : photos du téléphone non ajoutées.", Toast.LENGTH_LONG).show() } }
     }
 
@@ -335,6 +455,7 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(rc: Int, res: Int, d: Intent?) {
         if (rc == RC_CALIB) { if (res == RESULT_OK && d?.data != null) calibPhoto(d.data!!); return }
+        if (rc == RC_RESTO) { if (res == RESULT_OK && d?.data != null) restaurerDepuis(d.data!!); return }
         if (rc == RC_AUTH) { if (res == RESULT_OK) supprimerMaintenant(); return }
         if (rc == RC_DOSSIER && res == RESULT_OK && d?.data != null) {
             val u = d.data!!
@@ -347,8 +468,9 @@ class MainActivity : Activity() {
     private fun demarreTri(u: Uri) {
         enCours = true
         banniere.visibility = View.GONE; bilanTxt.visibility = View.GONE
-        barre.visibility = View.VISIBLE; sablier.visibility = View.VISIBLE; barre.isIndeterminate = true; btnStop.visibility = View.VISIBLE
-        btnGeo.isEnabled = false
+        barre.visibility = View.VISIBLE; montrerSablier(); barre.isIndeterminate = true; btnStop.visibility = View.VISIBLE
+        btnGeo.isEnabled = false; btnGeo.alpha = 0.5f; btnSansPos.visibility = View.GONE
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         carte.text = T.t("lecture")
         val auto = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000
         val fz = etFuseau.text.toString().trim().toDoubleOrNull()
@@ -366,8 +488,10 @@ class MainActivity : Activity() {
             h.post { carte.text = T.t("recherche") }
             val liste = g.lister()
             if (liste.isEmpty()) { h.post { fin(null, T.t("pas_photo"), "#E65100") }; return@Thread }
-            h.post { barre.isIndeterminate = false; barre.max = liste.size }
-            val b = g.traiter(liste, pts) { i, n -> h.post { barre.progress = i; hg(i, n); carte.text = T.f("traite", i, n) } }
+            h.post { barre.isIndeterminate = false; barre.max = liste.size * 2
+                eta = Eta(); resteTxt.text = T.t("reste_calc"); resteTxt.visibility = View.VISIBLE; h.removeCallbacks(tickEta); h.post(tickEta) }
+            val b = g.traiter(liste, pts) { i, n -> h.post { barre.progress = i; hg(i, n); eta?.maj(i * 100.0 / n)
+                val m = n / 2; carte.text = if (i <= m) T.f("lecture_ph", i, m) else T.f("copie_ph", i - m, m) } }
             dernierVisu = Trace.exporterVisu(this, pts, b.wpts)
             h.post { fin(b, T.t(if (g.annule) "arrete" else "fini"), if (g.annule) "#E65100" else "#2E7D32") }
         }.start()
@@ -425,6 +549,94 @@ class MainActivity : Activity() {
         android.app.AlertDialog.Builder(this).setTitle(T.t("b_histo")).setView(ScrollView(this).apply { addView(tv) }).setPositiveButton("OK", null).show()
     }
 
+    /** Mise à jour : téléchargement dans l'appli puis installateur d'Android ; si ça échoue, le navigateur. */
+    private fun installerMaj() {
+        val tv = TextView(this).apply { textSize = 16f; setPadding(dp(20), dp(16), dp(20), dp(8)); text = T.f("maj_dl", 0) }
+        val pb = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        val lay = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, dp(8), dp(8)); addView(tv); addView(pb) }
+        val dlg = android.app.AlertDialog.Builder(this).setTitle("🔄 TRACE PHOTO").setView(lay).setCancelable(false).show()
+        Thread {
+            try {
+                val f = MiseAJour.telecharger(this) { p -> runOnUiThread { pb.progress = p; tv.text = T.f("maj_dl", p) } }
+                runOnUiThread { dlg.dismiss() }
+                MiseAJour.installer(this, f)
+            } catch (e: Exception) {
+                Trace.evt(this, "mise à jour : " + (e.message ?: e.javaClass.simpleName))
+                runOnUiThread { dlg.dismiss(); Toast.makeText(this, T.t("maj_echec"), Toast.LENGTH_LONG).show(); MiseAJour.navigateur(this) }
+            }
+        }.start()
+    }
+
+    private fun reglerBatterie() {
+        try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
+        catch (_: Exception) { try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) {} }
+    }
+
+    private fun sauvegarderMaintenant() {
+        Thread { val n = Sauvegarde.faire(this)
+            runOnUiThread { Toast.makeText(this, if (n >= 0) T.f("sauv_ok", n) else T.t("sauv_err"), Toast.LENGTH_LONG).show() } }.start()
+    }
+    private fun restaurer() {
+        Toast.makeText(this, T.t("resto_info"), Toast.LENGTH_LONG).show()
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"; putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed"))
+            // ouvre directement le dossier Documents/TRACE_PHOTO
+            try { putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents/TRACE_PHOTO")) } catch (_: Exception) {} }
+        try { startActivityForResult(i, RC_RESTO) } catch (_: Exception) {}
+    }
+    private fun restaurerDepuis(u: Uri) {
+        Thread {
+            try { val n = Sauvegarde.restaurer(this, u)
+                runOnUiThread { Toast.makeText(this, T.f("resto_ok", n), Toast.LENGTH_LONG).show()
+                    // la visionneuse et le journal doivent pouvoir relire les photos déjà importées (l'appli réinstallée n'en est plus « propriétaire »)
+                    sansSauve = true   // les réglages restaurés ne doivent pas être écrasés par ceux de l'écran
+                    if (!Telephone.ok(this)) requestPermissions(Telephone.permissions(), 9) else recreate() } }
+            catch (e: Exception) { runOnUiThread { Toast.makeText(this, T.f("resto_err", e.message ?: ""), Toast.LENGTH_LONG).show() } }
+        }.start()
+    }
+
+    /** Liste des photos restées sans position après l'import. */
+    private fun voirSansPos() {
+        val b = dernierBilan ?: return
+        val hf = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.FRANCE)
+        val lay = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        lay.addView(txt(T.t("sanspos_info"), 14f, Color.parseColor("#546E7A")).apply { setPadding(0, 0, 0, dp(8)) })
+        for (x in b.sansPosListe.sortedBy { it.t ?: 0L }) {
+            val quand = x.t?.let { hf.format(java.util.Date(it)) } ?: "?"
+            lay.addView(txt("❔ ${x.nom}\n    🕓 $quand" + (if (x.uri == null) "\n    " + T.t("sanspos_noncopie") else ""), 15f).apply {
+                setPadding(dp(6), dp(10), dp(6), dp(10))
+                x.uri?.let { u -> setTextColor(Color.parseColor("#1565C0")); setOnClickListener {
+                    try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(u, "image/jpeg").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } catch (_: Exception) {} } } })
+        }
+        android.app.AlertDialog.Builder(this).setTitle(T.t("sanspos_titre") + " (" + b.sansPosListe.size + ")").setView(ScrollView(this).apply { addView(lay) }).setPositiveButton(T.t("ok"), null).show()
+    }
+
+    /** Export GPX : toute la trace ou un jour, puis « Envoyer vers… » (Lightroom, Drive, e-mail…). */
+    private fun exporterGpx() {
+        Thread {
+            val pts = Trace.lireTout(this)
+            val jf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            val jours = pts.groupBy { jf.format(java.util.Date(it.t)) }.toSortedMap(compareByDescending { it })
+            runOnUiThread {
+                if (pts.isEmpty()) { Toast.makeText(this, T.t("gpx_vide"), Toast.LENGTH_LONG).show(); return@runOnUiThread }
+                val cles = listOf<String?>(null) + jours.keys.toList()
+                val noms = arrayOf(T.f("gpx_tout", pts.size)) + jours.map { (j, v) -> T.f("gpx_jour", j, v.size, Trace.km(v)) }
+                android.app.AlertDialog.Builder(this).setTitle(T.t("gpx_choix")).setItems(noms) { _, w -> envoyerGpx(cles[w]) }.setNegativeButton(T.t("annuler"), null).show()
+            }
+        }.start()
+    }
+    private fun envoyerGpx(jour: String?) {
+        Thread {
+            val u = try { Trace.exporterGpx(this, jour) } catch (_: Exception) { null }
+            runOnUiThread {
+                if (u == null) { Toast.makeText(this, T.t("gpx_vide"), Toast.LENGTH_LONG).show(); return@runOnUiThread }
+                val nom = try { contentResolver.query(u, arrayOf(android.provider.MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } } catch (_: Exception) { null } ?: ""
+                Toast.makeText(this, T.f("gpx_ok", nom.removeSuffix(".gpx")), Toast.LENGTH_LONG).show()
+                val i = Intent(Intent.ACTION_SEND).setType("application/gpx+xml").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                try { startActivity(Intent.createChooser(i, T.t("gpx_partager"))) } catch (_: Exception) {}
+            }
+        }.start()
+    }
+
     private fun demanderToujours(force: Boolean = false) {
         if (Build.VERSION.SDK_INT >= 29 && (force || checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED)) {
             Toast.makeText(this, T.t("toujours_msg"), Toast.LENGTH_LONG).show()
@@ -452,7 +664,7 @@ class MainActivity : Activity() {
 
     private fun supprimerMaintenant() {
         val g = dernierGeo ?: return; val b = dernierBilan ?: return
-        enCours = true; barre.visibility = View.VISIBLE; sablier.visibility = View.VISIBLE; barre.isIndeterminate = false; barre.max = b.aSupprimer.size
+        enCours = true; barre.visibility = View.VISIBLE; montrerSablier(); barre.isIndeterminate = false; barre.max = b.aSupprimer.size
         Thread {
             g.annule = false
             g.supprimerOriginaux(b) { i, n -> h.post { barre.progress = i; hg(i, n); carte.text = T.f("traite", i, n) } }
@@ -469,15 +681,18 @@ class MainActivity : Activity() {
     }
 
     private fun fin(b: Bilan?, titre: String, couleur: String) {
-        enCours = false; btnGeo.isEnabled = true; barre.visibility = View.GONE; sablier.visibility = View.GONE; btnStop.visibility = View.GONE
+        enCours = false; btnGeo.isEnabled = true; btnGeo.alpha = 1f; barre.visibility = View.GONE; sablier.visibility = View.GONE; btnStop.visibility = View.GONE
+        eta = null; h.removeCallbacks(tickEta); resteTxt.visibility = View.GONE
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         banniere.text = titre; banniere.background = fond(Color.parseColor(couleur)); banniere.visibility = View.VISIBLE
         if (b != null) {
-            var t = T.f("bilan", b.importees, b.avecPos, b.verifiees, b.sansPos, b.deja, b.sansDate, b.erreurs)
-            if (b.estimees > 0) t += T.f("bilan_est", b.estimees)
+            var t = T.f("bilan2", b.avecPos - b.estimees, b.estimees, b.sansPos) + T.f("bilan_det", b.importees, b.verifiees, b.deja, b.sansDate, b.erreurs)
             if (b.lieux.isNotEmpty()) t += T.f("bilan_lieux", b.lieux.entries.sortedByDescending { it.value }.joinToString("\n") { "• ${it.key} : ${it.value}" })
             else if ((cbLieu.isChecked || cbRen.isChecked) && !Lieux.disponible(this)) t += "\n\n" + T.t("pas_lieux")
             bilanTxt.text = t; bilanTxt.visibility = View.VISIBLE
             dernierBilan = b
+            if (b.sansPosListe.isNotEmpty()) { btnSansPos.text = T.f("b_sanspos", b.sansPosListe.size); btnSansPos.visibility = View.VISIBLE }
+            Thread { Sauvegarde.faire(this) }.start()
         }
         carte.text = ""
         if (b != null && dernierVisu != null) btnCarteVue.visibility = View.VISIBLE
