@@ -210,9 +210,23 @@ class MainActivity : Activity() {
         reg.addView(txt(T.t("garde2"), 12f, Color.parseColor("#546E7A")).apply { setPadding(0, dp(12), 0, 0) })
 
         val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" }
+        // 4.2.2 : un souci ? message deja rempli (appli, version, telephone)
+        root.addView(Button(this).apply { text = T.t("souci"); isAllCaps = false; setOnClickListener { souci(version ?: "") } })
         root.addView(txt("Version $version · " + T.t("versiontxt") + "\nInstagram @jean_michel_dargere\n📞 +33 6 13 37 10 42 · ✉ dargerejm@gmail.com\n" + T.t("credit"), 12f, Color.parseColor("#546E7A")).apply { setPadding(dp(4), dp(18), 0, 0) })
         Oubli.armer(this)
         onNewIntent(intent)
+    }
+
+    /** Message deja rempli pour l'auteur : WhatsApp ou mail. Rien ne part tout seul. */
+    private fun souci(version: String) {
+        val fiche = "Trace Photo $version" + System.lineSeparator() +
+            "Téléphone : ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE}" +
+            System.lineSeparator() + System.lineSeparator() + "Mon souci : "
+        fun ouvrir(i: Intent) { try { startActivity(i) } catch (_: Exception) { Toast.makeText(this, "dargerejm@gmail.com · +33 6 13 37 10 42", Toast.LENGTH_LONG).show() } }
+        android.app.AlertDialog.Builder(this).setTitle(T.t("souci")).setMessage(T.t("souci_msg"))
+            .setPositiveButton("WhatsApp") { _, _ -> ouvrir(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/33613371042?text=" + Uri.encode(fiche)))) }
+            .setNegativeButton("E-mail") { _, _ -> ouvrir(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:dargerejm@gmail.com")).putExtra(Intent.EXTRA_SUBJECT, "Trace Photo").putExtra(Intent.EXTRA_TEXT, fiche)) }
+            .setNeutralButton("✕", null).show()
     }
 
     /** Temps restant « intelligent » : suit la vitesse récente, continue de baisser entre deux mises à jour, lissé et arrondi. */
