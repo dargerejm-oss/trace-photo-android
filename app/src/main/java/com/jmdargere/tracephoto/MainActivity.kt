@@ -178,7 +178,7 @@ class MainActivity : Activity() {
         reg.addView(Button(this).apply { text = T.t("calib"); isAllCaps = false; setOnClickListener { calibrer() } })
         reg.addView(titreR("📷 Import des photos"))
         reg.addView(txt(T.t("album"), 13f))
-        etAlbum = EditText(this).apply { setText(sp.getString("album", "Fuji X4")); setSingleLine() }; reg.addView(etAlbum)
+        etAlbum = EditText(this).apply { setText(sp.getString("album", "Fuji X-E4").let { if (it == "Fuji " + "X4") "Fuji X-E4" else it }); setSingleLine() }; reg.addView(etAlbum)
         cbParApp = CheckBox(this).apply { text = T.t("o_parapp"); isChecked = sp.getBoolean("parapp", false) }; reg.addView(cbParApp)
         cbSans = CheckBox(this).apply { text = T.t("o_sans"); isChecked = sp.getBoolean("sans", true) }; reg.addView(cbSans)
         cbVois = CheckBox(this).apply { text = T.t("o_vois"); isChecked = sp.getBoolean("vois", true) }; reg.addView(cbVois)
@@ -478,7 +478,7 @@ class MainActivity : Activity() {
         val offSec = if (fz != null) (fz * 3600).toInt() else auto
         val dec = etDecal.text.toString().trim().toIntOrNull() ?: 0
         if (TraceService.actif) { startService(Intent(this, TraceService::class.java).setAction("STOP")) }
-        val g = Geoloc(this, u, offSec, dec, cbLieu.isChecked, cbRen.isChecked, cbCoord.isChecked, cbSans.isChecked, fz == null, cbVois.isChecked, etAlbum.text.toString().trim().ifBlank { "Fuji X4" }, cbParApp.isChecked, Lieux.disponible(this)); travail = g; dernierGeo = g; dernierBilan = null
+        val g = Geoloc(this, u, offSec, dec, cbLieu.isChecked, cbRen.isChecked, cbCoord.isChecked, cbSans.isChecked, fz == null, cbVois.isChecked, etAlbum.text.toString().trim().ifBlank { "Fuji X-E4" }, cbParApp.isChecked, Lieux.disponible(this)); travail = g; dernierGeo = g; dernierBilan = null
         dernierArbre = u; dernierVisu = null; btnCarteVue.visibility = View.GONE
         Thread {
             if (TraceService.actif) Thread.sleep(1500)
@@ -700,7 +700,7 @@ class MainActivity : Activity() {
         if (s == null || !accessible(Uri.parse(s))) { Toast.makeText(this, T.t("carte_choisir"), Toast.LENGTH_LONG).show(); lancer(true); return }
         enCours = true; carte.text = T.t("recherche"); barre.visibility = View.VISIBLE; barre.isIndeterminate = true
         val u = Uri.parse(s)
-        val g = Geoloc(this, u, 0, 0, false, false, false, true, false, false, "Fuji X4", false, false)
+        val g = Geoloc(this, u, 0, 0, false, false, false, true, false, false, "Fuji X-E4", false, false)
         Thread {
             val b = try { g.preparerSuppression(g.lister()) } catch (_: Exception) { Bilan() }
             h.post {

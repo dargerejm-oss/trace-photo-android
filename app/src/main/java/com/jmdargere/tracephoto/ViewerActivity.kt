@@ -19,7 +19,7 @@ import android.widget.*
 import androidx.exifinterface.media.ExifInterface
 import java.util.Locale
 
-/** Visionneuse : toutes les photos importées (album « Fuji X4 »), avec contrôle de la position lue DANS le fichier. */
+/** Visionneuse : toutes les photos importées (album « Fuji X-E4 »), avec contrôle de la position lue DANS le fichier. */
 class ViewerActivity : Activity() {
     private val h = Handler(Looper.getMainLooper())
     private lateinit var liste: List<Entree>

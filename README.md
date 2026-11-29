@@ -24,7 +24,7 @@ Au retour, l'appli copie les photos de la carte dans la galerie du téléphone e
 1. **▶ Démarre la trace** avant de partir : touche le gros bouton vert. Il devient rouge, la trace tourne (même écran éteint).
 2. **📷 Prends tes photos** avec ton appareil, comme d'habitude. À la fin, touche ⏹ ARRÊTER.
 3. **Importe la carte** : branche le lecteur de carte sur le téléphone et touche « 📷 IMPORTER LES PHOTOS DE LA CARTE ». L'appli indique le temps restant.
-4. **C'est fini** : tes photos sont dans la galerie (album « Fuji X4 » par défaut), avec leur position et le nom du lieu. Le bilan dit combien ont été placées, estimées, ou sont restées sans position.
+4. **C'est fini** : tes photos sont dans la galerie (album « Fuji X-E4 » par défaut), avec leur position et le nom du lieu. Le bilan dit combien ont été placées, estimées, ou sont restées sans position.
 
 **Tu as oublié de démarrer la trace ?** Si tu te déplaces beaucoup sans trace, le téléphone te prévient : touche la notification et la trace démarre (il faut la position « Toujours autoriser »).
 

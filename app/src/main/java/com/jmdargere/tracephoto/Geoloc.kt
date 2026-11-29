@@ -79,7 +79,7 @@ object Journal {
     }
 }
 
-/** Copie les NOUVELLES photos de la carte vers le téléphone (album « Fuji X4 »), avec position + lieu. La carte n'est jamais modifiée. */
+/** Copie les NOUVELLES photos de la carte vers le téléphone (album « Fuji X-E4 »), avec position + lieu. La carte n'est jamais modifiée. */
 class Geoloc(private val c: Context, private val racine: Uri, private val decalageUtcSec: Int, private val decalHorlogeSec: Int,
              private val ecrireLieu: Boolean, private val renommer: Boolean, private val coordNom: Boolean, private val sansPosition: Boolean,
              private val tzAuto: Boolean, private val voisine: Boolean, private val albumFixe: String, private val albumParAppareil: Boolean,
@@ -182,11 +182,11 @@ class Geoloc(private val c: Context, private val racine: Uri, private val decala
     }
 
     private fun albumDe(i: Info): String {
-        if (!albumParAppareil || (i.make.isNullOrBlank() && i.model.isNullOrBlank())) return albumFixe.ifBlank { "Fuji X4" }
+        if (!albumParAppareil || (i.make.isNullOrBlank() && i.model.isNullOrBlank())) return albumFixe.ifBlank { "Fuji X-E4" }
         var mk = (i.make ?: "").trim(); val md = (i.model ?: "").trim()
         mk = if (mk.uppercase(Locale.ROOT).startsWith("FUJI")) "Fuji" else mk.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase() }
         val n = if (md.lowercase(Locale.ROOT).startsWith(mk.lowercase(Locale.ROOT))) md else "$mk $md"
-        return n.trim().replace(Regex("[\\\\/:*?\"<>|]"), "").ifBlank { albumFixe.ifBlank { "Fuji X4" } }
+        return n.trim().replace(Regex("[\\\\/:*?\"<>|]"), "").ifBlank { albumFixe.ifBlank { "Fuji X-E4" } }
     }
 
     private fun un(f: Fichier, cle: String, pts: List<Pt>, b: Bilan) {
