@@ -98,6 +98,9 @@ class MainActivity : Activity() {
         typeface = Typeface.DEFAULT_BOLD; setPadding(dp(16), dp(16), dp(16), dp(16)); background = fond(Color.WHITE, 18)
         setOnClickListener { val ouvert = box.visibility != View.VISIBLE; box.visibility = if (ouvert) View.VISIBLE else View.GONE; text = (if (ouvert) "▾  " else "▸  ") + titre } }
 
+    /** Essai de 30 jours termine : seul l'ecran « version complete » est construit, le reste de l'appli ne tourne pas. */
+    private var essaiFini = false
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         val prev = Thread.getDefaultUncaughtExceptionHandler()
@@ -108,6 +111,20 @@ class MainActivity : Activity() {
 
         root.addView(txt("📍 TRACE PHOTO", 28f, Color.parseColor("#C62828")).apply { typeface = Typeface.DEFAULT_BOLD })
         root.addView(txt(T.t("sub"), 15f, Color.parseColor("#455A64")))
+        // version d'essai : une ligne fine ; terminee : un seul ecran pour obtenir la version complete
+        if (Essai.actif) {
+            val jours = Essai.joursRestants(this)
+            val v = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
+            if (jours == 0) {
+                root.addView(txt(T.t("essai_fin"), 18f).apply { setPadding(dp(4), dp(30), dp(4), dp(20)) })
+                root.addView(gros(T.t("essai_btn"), Color.parseColor("#2E7D32")).apply { setOnClickListener { souci(v) } }, lpBloc())
+                root.addView(txt("+33 6 13 37 10 42 · dargerejm@gmail.com", 13f, Color.parseColor("#546E7A")).apply { setPadding(dp(4), dp(14), 0, 0) })
+                essaiFini = true
+                return
+            }
+            root.addView(txt(T.f("essai_jours", jours), 15f, Color.parseColor(if (jours <= 5) "#C62828" else "#6A1B9A")).apply {
+                typeface = Typeface.DEFAULT_BOLD; setPadding(dp(4), dp(8), dp(4), dp(4)); setOnClickListener { souci(v) } })
+        }
 
         // bandeau de mise à jour (caché tant qu'il n'y a rien de nouveau)
         majBandeau = txt("", 17f, Color.WHITE).apply { typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setPadding(dp(14), dp(14), dp(14), dp(14))
@@ -364,14 +381,14 @@ class MainActivity : Activity() {
     }
 
     override fun onResume() {
-        super.onResume(); tick(); montrerCrash(); syncTel(false)
+        super.onResume(); if (essaiFini) return; tick(); montrerCrash(); syncTel(false)
         if (enCours && eta != null) { h.removeCallbacks(tickEta); h.post(tickEta) }
         Sauvegarde.siBesoin(this)
         Thread { val v = MiseAJour.verifier(this)
             runOnUiThread { if (v != null) { majBandeau.text = T.f("maj_bandeau", v); majBandeau.visibility = View.VISIBLE } else majBandeau.visibility = View.GONE } }.start()
         if (!autoFait && sp.getBoolean("auto", false) && !enCours && carteDetectee() != null && sp.getString("arbre", null) != null) { autoFait = true; lancer(false) }
     }
-    override fun onPause() { super.onPause(); h.removeCallbacks(tickR); h.removeCallbacks(tickEta); if (!sansSauve) sauveReglages() }
+    override fun onPause() { super.onPause(); if (essaiFini) return; h.removeCallbacks(tickR); h.removeCallbacks(tickEta); if (!sansSauve) sauveReglages() }
 
     private fun sauveReglages() { sp.edit().putString("fuseau", etFuseau.text.toString()).putString("decal", etDecal.text.toString()).putBoolean("sans", cbSans.isChecked).putBoolean("sup", cbSup.isChecked).putBoolean("lieu", cbLieu.isChecked).putBoolean("ren", cbRen.isChecked).putBoolean("auto", cbAuto.isChecked).putBoolean("coord", cbCoord.isChecked).putBoolean("vois", cbVois.isChecked).putBoolean("eco", cbEco.isChecked).putBoolean("lisse", cbLisse.isChecked).putBoolean("tel", cbTel.isChecked).putBoolean("parapp", cbParApp.isChecked).putString("album", etAlbum.text.toString().trim()).putInt("prog_d", (etPd.text.toString().toIntOrNull() ?: 8).coerceIn(0, 23)).putInt("prog_f", (etPf.text.toString().toIntOrNull() ?: 20).coerceIn(0, 23)).apply(); Programme.armer(this) }
 
@@ -413,6 +430,7 @@ class MainActivity : Activity() {
     // ---- trace ----
     override fun onNewIntent(i: Intent?) {
         super.onNewIntent(i)
+        if (essaiFini) return
         if (i?.action == "com.jmdargere.tracephoto.MARQUER") { i.action = null; h.postDelayed({ marquerIci() }, 400) }
         if (i?.action == "com.jmdargere.tracephoto.DEMARRER") { i.action = null; Oubli.effacerNotif(this); if (!TraceService.actif) h.postDelayed({ basculeTrace() }, 400) }
     }
@@ -436,6 +454,7 @@ class MainActivity : Activity() {
         startForegroundService(Intent(this, TraceService::class.java)); h.postDelayed({ tick() }, 800)
     }
     override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) {
+        if (essaiFini) return
         if (rc == RC_LOC && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) demarre()
         if (rc == 9) { recreate(); return }
         if (rc == RC_TEL) { if (Telephone.ok(this)) syncTel(true) else { cbTel.isChecked = false; sp.edit().putBoolean("tel", false).apply(); Toast.makeText(this, "Autorisations refusées : photos du téléphone non ajoutées.", Toast.LENGTH_LONG).show() } }
@@ -469,6 +488,7 @@ class MainActivity : Activity() {
     } catch (_: Exception) { false }
 
     override fun onActivityResult(rc: Int, res: Int, d: Intent?) {
+        if (essaiFini) return
         if (rc == RC_CALIB) { if (res == RESULT_OK && d?.data != null) calibPhoto(d.data!!); return }
         if (rc == RC_RESTO) { if (res == RESULT_OK && d?.data != null) restaurerDepuis(d.data!!); return }
         if (rc == RC_AUTH) { if (res == RESULT_OK) supprimerMaintenant(); return }

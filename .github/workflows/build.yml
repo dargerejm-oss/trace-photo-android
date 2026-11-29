@@ -34,10 +34,12 @@ jobs:
       - name: Construire l'APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon :app:assembleCompletDebug :app:assembleEssaiDebug
 
-      - name: Renommer l'APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk TRACE_PHOTO.apk
+      - name: Renommer les APK (complet et essai 30 jours)
+        run: |
+          cp app/build/outputs/apk/complet/debug/app-complet-debug.apk TRACE_PHOTO.apk
+          cp app/build/outputs/apk/essai/debug/app-essai-debug.apk TRACE_PHOTO_TEST_30_JOURS.apk
 
       - name: Fichier de version (pour la mise a jour depuis l'appli)
         run: |
@@ -53,6 +55,7 @@ jobs:
           name: TRACE PHOTO v${{ github.run_number }}
           files: |
             TRACE_PHOTO.apk
+            TRACE_PHOTO_TEST_30_JOURS.apk
             version.json
 
       - uses: actions/upload-artifact@v4

@@ -19,7 +19,8 @@ import java.net.URL
  */
 object MiseAJour {
     private const val DEPOT = "https://github.com/dargerejm-oss/trace-photo-android/releases/latest/download/"
-    const val LIEN_APK = DEPOT + "TRACE_PHOTO.apk"
+    /** La version d'essai se met a jour avec l'APK d'essai. */
+    val LIEN_APK: String get() = DEPOT + if (Essai.actif) "TRACE_PHOTO_TEST_30_JOURS.apk" else "TRACE_PHOTO.apk"
 
     fun codeActuel(c: Context): Long = try { c.packageManager.getPackageInfo(c.packageName, 0).longVersionCode } catch (_: Exception) { 0L }
 
