@@ -10,8 +10,8 @@ android {
         applicationId = "com.jmdargere.tracephoto"
         minSdk = 29
         targetSdk = 34
-        versionCode = 36
-        versionName = "4.3"
+        versionCode = 37
+        versionName = "4.4"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -226,7 +226,7 @@ object Roadbook {
 
     /** Crée le PDF dans Documents/TRACE_PHOTO. progres(texte, pourcentage). Retourne l'Uri du PDF. */
     fun creer(c: Context, v: Voyage, progres: (String, Int) -> Unit): Uri? {
-        if (!Lieux.disponible(c)) { progres("Noms de lieux…", 1); Lieux.assurer(c) }
+        progres("Noms de lieux…", 1); Lieux.assurer(c)   // télécharge la base précise si elle manque
         val doc = PdfDocument(); var num = 0
         val etapesTot = v.jours.size * 2 + 1; var fait = 0
         fun avance(t: String) { fait++; progres(t, fait * 100 / etapesTot) }

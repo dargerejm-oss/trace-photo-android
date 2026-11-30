@@ -12,31 +12,39 @@ class Lieu(val ville: String, val villeAscii: String, val pays: String, val cc: 
     fun court() = (villeAscii.ifEmpty { ville }).replace(Regex("[^A-Za-z0-9]+"), "-").trim('-') + "-" + cc
 }
 
-/** Noms de lieux HORS LIGNE : base GeoNames « villes > 15 000 habitants » (CC-BY), téléchargée une seule fois (≈ 2 Mo). */
+/** Noms de lieux HORS LIGNE : base GeoNames « villes et villages > 5 000 habitants » (CC-BY), téléchargée une seule fois (≈ 6 Mo).
+ *  Plus précise que l'ancienne base (> 15 000 habitants) : Chamonix, les villages de montagne ou de bord de mer sont bien nommés.
+ *  Tant que la nouvelle base n'est pas téléchargée (pas d'internet), l'ancienne reste utilisée. */
 object Lieux {
-    private const val URL_BASE = "https://download.geonames.org/export/dump/cities15000.zip"
+    private const val URL_BASE = "https://download.geonames.org/export/dump/cities5000.zip"
+    private const val ENTREE = "cities5000.txt"
     private class V(val lat: Double, val lon: Double, val nom: String, val ascii: String, val cc: String)
-    private var grille: HashMap<Long, ArrayList<V>>? = null
+    @Volatile private var grille: HashMap<Long, ArrayList<V>>? = null
 
-    private fun fichier(c: Context) = File(c.filesDir, "villes.tsv")
-    fun disponible(c: Context) = fichier(c).exists() && fichier(c).length() > 100_000
+    private fun nouvelle(c: Context) = File(c.filesDir, "villes5000.tsv")
+    private fun ancienne(c: Context) = File(c.filesDir, "villes.tsv")
+    private fun ok(f: File) = f.exists() && f.length() > 100_000
+    private fun fichier(c: Context) = if (ok(nouvelle(c))) nouvelle(c) else ancienne(c)
+    fun disponible(c: Context) = ok(nouvelle(c)) || ok(ancienne(c))
 
-    /** Télécharge la base si besoin. Retourne true si la base est utilisable. */
-    fun assurer(c: Context): Boolean {
-        if (disponible(c)) return true
-        return try {
+    /** Télécharge la base précise si besoin. Retourne true si une base (précise, ou à défaut l'ancienne) est utilisable. */
+    @Synchronized fun assurer(c: Context): Boolean {
+        if (ok(nouvelle(c))) return true
+        try {
             val cx = URL(URL_BASE).openConnection() as HttpURLConnection
             cx.connectTimeout = 15000; cx.readTimeout = 30000
+            cx.setRequestProperty("User-Agent", "TracePhoto (Android; +https://github.com/dargerejm-oss/trace-photo-android)")
             ZipInputStream(cx.inputStream).use { z ->
                 var e = z.nextEntry
-                while (e != null && e.name != "cities15000.txt") e = z.nextEntry
-                if (e == null) return false
-                val tmp = File(c.filesDir, "villes.tmp")
-                tmp.outputStream().use { o -> z.copyTo(o) }
-                tmp.renameTo(fichier(c))
+                while (e != null && e.name != ENTREE) e = z.nextEntry
+                if (e != null) {
+                    val tmp = File(c.filesDir, "villes.tmp")
+                    tmp.outputStream().use { o -> z.copyTo(o) }
+                    if (ok(tmp) && tmp.renameTo(nouvelle(c))) { grille = null; ancienne(c).delete() } else tmp.delete()
+                }
             }
-            disponible(c)
-        } catch (_: Exception) { false }
+        } catch (_: Exception) {}
+        return disponible(c)
     }
 
     private fun cle(la: Int, lo: Int) = (la + 90).toLong() * 1000 + (lo + 180)
